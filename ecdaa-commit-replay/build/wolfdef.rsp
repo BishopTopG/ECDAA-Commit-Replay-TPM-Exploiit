@@ -1,0 +1,3 @@
+/DWOLFSSL_USER_SETTINGS /DWOLFSSL_LIB /DFP_MAX_BITS=8192 /DALG_SHA256=1 /DALG_SHA384=1 /DALG_SHA512=1 /DALG_RSA=1 /DALG_ECC=1 /DNO=0 /D_CRT_SECURE_NO_WARNINGS
+/I"C:/Users/coldie/AppData/Local/Temp/claude/s/773096281320/scratchpad/t/src/tcg/TPMCmd/tpm/cryptolibs/wolf/include/Wolf"
+/I"C:/Users/coldie/AppData/Local/Temp/claude/s/773096281320/scratchpad/w"

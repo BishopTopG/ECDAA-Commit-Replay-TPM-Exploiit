@@ -1,0 +1,63 @@
+--- a/TPMCmd/tpm/src/command/Ecdaa/Commit.c
++++ b/TPMCmd/tpm/src/command/Ecdaa/Commit.c
+@@ -34,6 +34,12 @@
+     TPM_RC              result;
+     TPMS_ECC_PARMS*     parms;
+ 
++    // This command changes the commit counter and the commit array. Both are
++    // state reset data that TPM2_Shutdown(STATE) saves to NV. If the state is
++    // orderly, it has to be cleared so that the saved copy cannot be restored
++    // over the change. If the state is orderly and cannot be changed, exit early.
++    RETURN_IF_ORDERLY;
++
+     // Input Validation
+ 
+     eccKey = HandleToObject(in->signHandle);
+--- a/TPMCmd/tpm/src/command/Asymmetric/EC_Ephemeral.c
++++ b/TPMCmd/tpm/src/command/Asymmetric/EC_Ephemeral.c
+@@ -16,6 +16,12 @@
+     TPM2B_ECC_PARAMETER r;
+     TPM_RC              result;
+     //
++    // This command changes the commit counter and the commit array. Both are
++    // state reset data that TPM2_Shutdown(STATE) saves to NV. If the state is
++    // orderly, it has to be cleared so that the saved copy cannot be restored
++    // over the change. If the state is orderly and cannot be changed, exit early.
++    RETURN_IF_ORDERLY;
++
+     do
+     {
+         // Get the random value that will be used in the point multiplications
+--- a/TPMCmd/tpm/src/command/Asymmetric/ZGen_2Phase.c
++++ b/TPMCmd/tpm/src/command/Asymmetric/ZGen_2Phase.c
+@@ -24,6 +24,13 @@
+     TPM2B_ECC_PARAMETER r;
+     TPM_ALG_ID          scheme;
+ 
++    // This command consumes a commit value by clearing its bit in the commit
++    // array, which is state reset data that TPM2_Shutdown(STATE) saves to NV.
++    // If the state is orderly, it has to be cleared so that the saved copy
++    // cannot bring the consumed value back. If the state is orderly and cannot
++    // be changed, exit early.
++    RETURN_IF_ORDERLY;
++
+     // Input Validation
+ 
+     eccKey = HandleToObject(in->keyA);
+--- a/TPMCmd/tpm/src/crypt/ecc/TpmEcc_Signature_ECDAA.c
++++ b/TPMCmd/tpm/src/crypt/ecc/TpmEcc_Signature_ECDAA.c
+@@ -40,6 +40,14 @@
+     CRYPT_INT_MAX(bnT);
+     //
+     NOT_REFERENCED(rand);
++    // A successful signature consumes the commit value by clearing its bit in
++    // the commit array, which is state reset data that TPM2_Shutdown(STATE)
++    // saves to NV. If the saved copy could be restored afterwards, the same 'r'
++    // would be available for a second signature, and two signatures with the
++    // same 'r' disclose the private key. Clear the orderly state before the
++    // value is used; if it is orderly and cannot be changed, do not sign.
++    if(NvClearOrderly() != TPM_RC_SUCCESS)
++        return g_NvStatus;
+     if(!CryptGenerateR(&r,
+                        &scheme->details.ecdaa.count,
+                        eccKey->publicArea.parameters.eccDetail.curveID,

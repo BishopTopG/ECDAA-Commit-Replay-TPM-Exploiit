@@ -1,0 +1,243 @@
+﻿Scenario 1: baseline - same counter twice, no shutdown
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key, noDA)            rc=0x00000000
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Commit                                    rc=0x00000000
+    counter = 0
+  TPM2_Sign #1 (counter)                         rc=0x00000000
+  TPM2_Sign #2 (same counter)                    rc=0x00000084
+RESULT: second use rejected (expected)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 2: control - Commit, Sign, Shutdown(STATE), power cycle, Sign
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key, noDA)            rc=0x00000000
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Commit                                    rc=0x00000000
+  TPM2_Sign #1 (counter)                         rc=0x00000000
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=1 commitArray[0]=0x00 restartCount=1 resetCount=0
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Sign #2 (same counter)                    rc=0x00000084
+RESULT: second use rejected (expected)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 3: replay across TPM Restart (Startup(CLEAR)), noDA key
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       9d4d2519519e57e4277a09498a2af8fc34b64d2ca548af0f3ec22785b8317255
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       8dcfb1276bfd0cd7382e555a14e7c306622286cecfcc08f590919f7878b7ef19
+    [internal] after Commit                         orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   5d6a7bf32d6b681231d3fb7d68acce54daf2242149d1725d12e03b558cb74367
+    s1        8ba10a1108e9707ead15c0219eb01b270c853094161ef1691ab2d92c817ab43b
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0x0001 commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=1 resetCount=0
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Sign #2 (SAME counter, after restart)     rc=0x00000000
+    nonceK2   e03be5c0e42205fe2898ab72b68ab7459bac6d6cc62b2584d25b7a6c5d30cba7
+    s2        e9230d6ab6ef252847270089e2831086c1a26e4b3b8be4417562892d87a6b238
+  signature #1 verifies against commit point E: yes
+  signature #2 verifies against commit point E: yes
+RESULT: VULNERABLE - one commit value r was used for two signatures
+exit code 1
+
+process exit code: 1
+-----
+Scenario 4: replay across TPM Resume (Startup(STATE)), noDA key
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       fd12dd521d76c7b39c4f5412c2d430158d497ea7169ddadae4bf39a3c18ce8d1
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       930c5e626317e6764d4421f23ff3f2a85881b3ae6634765ee777fe85522f0146
+    [internal] after Commit                         orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   839ce20f863d1a7d4b0ecedf0b093c5e60ac952a212bda2befa8cb26d101a316
+    s1        e1fd3bd42259e31339ba0b48fe6ac3913818b9483cad12d8268f3a30d4047bbd
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0x0001 commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(STATE)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=1 resetCount=0
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Sign #2 (SAME counter, after restart)     rc=0x00000000
+    nonceK2   2f0688ed6eb5dcec3f3e9b5a09d2ce6142c91ed43c7e517962b97bb3faecae8a
+    s2        cfc8647ca2ffc4bbef92656329e05514ae726c60963267770a3226c3df0d8dc0
+  signature #1 verifies against commit point E: yes
+  signature #2 verifies against commit point E: yes
+RESULT: VULNERABLE - one commit value r was used for two signatures
+exit code 1
+
+process exit code: 1
+-----
+Scenario 5: commit counter rollback
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key, noDA)            rc=0x00000000
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+  TPM2_Commit #1 (after Shutdown)                rc=0x00000000
+    counter = 0
+    E1.x      c7d0dd2ac4d813b535fce1a9c0b53960a33683cd71c1d3beff3ab83044d464f2
+    [internal] after Commit #1                      orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  -- power cycle --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=1 resetCount=0
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Commit #2 (after restart)                 rc=0x00000000
+    counter = 0
+    E2.x      c7d0dd2ac4d813b535fce1a9c0b53960a33683cd71c1d3beff3ab83044d464f2
+RESULT: VULNERABLE - TPM2_Commit returned the same counter and the same point E = [r]G twice
+exit code 1
+
+process exit code: 1
+-----
+Scenario 6: same as 3 but the key is subject to dictionary-attack protection (noDA clear)
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       498b3a601eff1f069bc1286b554316d843a81291acc60342236b5f27fd733dc4
+  TPM2_Hash(msg1)                                rc=0x00000000
+    (TPM_RC_RETRY: dictionary-attack logic wrote orderlyState=0xfffe to NV; resending)
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       de3f90888696ed1424642ab851e60c95d3772933bde6571d7870a1a68247fb43
+    [internal] after Commit                         orderlyState=0xfffe commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+    (TPM_RC_RETRY: dictionary-attack logic wrote orderlyState=0xfffe to NV; resending)
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   78d4fc64beefb253e9544fd00f5da8e8b993cd6477a5c928a2c1634723e9479e
+    s1        5de0550304ec6df0810d9e3ddf0e1c7c55e82540890eff39f2aa2b08c33bf0d4
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0xfffe commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=1
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+    (TPM_RC_RETRY: dictionary-attack logic wrote orderlyState=0xfffe to NV; resending)
+  TPM2_Sign #2 (SAME counter, after restart)     rc=0x00000084
+RESULT: second use rejected (expected on a correct TPM)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 7: replay with a RESTRICTED signing key (attestation-key style) using hash tickets
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       5f255aedb739e624b02d1ce629dc02f776b743d5b3347857b8bd6b45575e8acc
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       6c75ef5f5f2fb8ec49eec9da9df1ee6bbcbecead36dd9f6bb458143206f17203
+    [internal] after Commit                         orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   3fd057169c3d8bef03f6cc3804e57b6eb167aa7d3036f9adb4e4802be7e709b2
+    s1        5d8ba2c42eee16b4d4c1a60d4867ba9a9bd2ff88f4b52412882d81d19d79e7fc
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0x0001 commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=1 resetCount=0
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Sign #2 (SAME counter, after restart)     rc=0x00000000
+    nonceK2   c47efd52f774660d150abf6b19660b64fde22deaf6684f1df490c4f4bd5f9142
+    s2        d1404cf498757383127c6b7a1746abd07cfc600874ce1a01b7f7daaa81d55965
+  signature #1 verifies against commit point E: yes
+  signature #2 verifies against commit point E: yes
+RESULT: VULNERABLE - one commit value r was used for two signatures
+exit code 1
+
+process exit code: 1
+-----
+Scenario 8 (related): command audit digest rollback
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_SetCommandCodeAuditStatus(+GetRandom)     rc=0x00000000
+  TPM2_GetRandom #1 (audited)                    rc=0x00000000
+    [internal] audit digest after GetRandom #1     size=48               86f25ef8a17ecf1c391c6f470867ee203ee8747ff50fea339f22d6740b529b7398647e83d0fdd0b9f3c16c6830f41d03
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+  TPM2_GetRandom #2 (audited, after Shutdown)    rc=0x00000000
+    [internal] audit digest after GetRandom #2     size=48               248ad77d772c7cc845f908af0b2bd51b5a787d1cf37ddb1fc7f0110971329b6618f2578d68d767d34049e093a4082f57
+    [internal] after GetRandom #2                   orderlyState=0x0001 commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] audit digest after power cycle      size=48               86f25ef8a17ecf1c391c6f470867ee203ee8747ff50fea339f22d6740b529b7398647e83d0fdd0b9f3c16c6830f41d03
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=1 resetCount=0
+RESULT: ROLLBACK OBSERVED - the audited command that ran after Shutdown(STATE) is missing from the audit digest
+exit code 1
+
+process exit code: 1
+-----
+Scenario 9 (related): flushed session context returns after a power cycle
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_StartAuthSession (A)                      rc=0x00000000
+  TPM2_ContextSave (A)                           rc=0x00000000
+  TPM2_FlushContext (A)                          rc=0x00000000
+  TPM2_ContextLoad (A, flushed) - control        rc=0x000001cb
+  TPM2_StartAuthSession (B)                      rc=0x00000000
+    session B handle = 0x02000000
+  TPM2_ContextSave (B)                           rc=0x00000000
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+  TPM2_FlushContext (B, after Shutdown)          rc=0x00000000
+    [internal] contextArray slot of B = 0
+    [internal] after FlushContext (B)               orderlyState=0x0001 commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] contextArray slot of B = 5
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=1 resetCount=0
+  TPM2_ContextLoad (B, flushed before power cycle) rc=0x00000000
+RESULT: ROLLBACK OBSERVED - a session context that was flushed is loadable again
+exit code 1
+
+process exit code: 1
+-----
+Scenario 10: same as 6 (key subject to dictionary-attack protection) but authorized by a policy session
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  policy session, PolicyLocality, PolicyGetDigest rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       f48c6377f42ee8e1b1bf25680aee0f327128bc217415f158bcf74b22367a97ca
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       0679f20df21db2e021c914c9f8e7ea7ad1aa0d0d47403ba8f3594bf46c454844
+    [internal] after Commit                         orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   e5a48e59664ea77a91b116956e49cff1caaad675fe868602539fa9ff0c8d5118
+    s1        ecd7bb834fdeef589df6e76aded7cc189309e80ecf12fdacfaa1029712f0e2a7
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0x0001 commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=1 resetCount=0
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Sign #2 (SAME counter, after restart)     rc=0x00000000
+    nonceK2   5bdd5b82d0893dadf4c29db3196c93b31bc440f1d62034d2e3ff2b27651b030b
+    s2        8a200306a1b17be6989765d25218aaa6a7c42bc91f600e02ad30bcb6e2f27749
+  signature #1 verifies against commit point E: yes
+  signature #2 verifies against commit point E: yes
+RESULT: VULNERABLE - one commit value r was used for two signatures
+exit code 1
+
+process exit code: 1
+-----

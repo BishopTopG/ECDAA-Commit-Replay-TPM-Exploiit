@@ -1,0 +1,17 @@
+--- a/TPMCmd/tpm/src/command/Context/FlushContext.c
++++ b/TPMCmd/tpm/src/command/Context/FlushContext.c
+@@ -29,6 +29,14 @@
+             if(!SessionIsLoaded(in->flushHandle) && !SessionIsSaved(in->flushHandle))
+                 return TPM_RCS_HANDLE + RC_FlushContext_flushHandle;
+ 
++            // Flushing a saved session context changes the context array, which
++            // is state reset data that TPM2_Shutdown(STATE) saves to NV. If the
++            // state is orderly, it has to be cleared so that the saved copy
++            // cannot make the flushed context loadable again. If the state is
++            // orderly and cannot be changed, exit early.
++            if(SessionIsSaved(in->flushHandle))
++                RETURN_IF_ORDERLY;
++
+             // If the session to be flushed is the exclusive audit session, then
+             // indicate that there is no exclusive audit session any longer.
+             if(in->flushHandle == g_exclusiveAuditSession)

@@ -1,0 +1,223 @@
+﻿Scenario 1: baseline - same counter twice, no shutdown
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key, noDA)            rc=0x00000000
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Commit                                    rc=0x00000000
+    counter = 0
+  TPM2_Sign #1 (counter)                         rc=0x00000000
+  TPM2_Sign #2 (same counter)                    rc=0x00000084
+RESULT: second use rejected (expected)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 2: control - Commit, Sign, Shutdown(STATE), power cycle, Sign
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key, noDA)            rc=0x00000000
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Commit                                    rc=0x00000000
+  TPM2_Sign #1 (counter)                         rc=0x00000000
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=1 commitArray[0]=0x00 restartCount=1 resetCount=0
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Sign #2 (same counter)                    rc=0x00000084
+RESULT: second use rejected (expected)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 3: replay across TPM Restart (Startup(CLEAR)), noDA key
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       79cd8ef2207ca8d7ec7e7a33405cb0ae74b55e53e6843ff65623036e11330c29
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       7d0980b01c1ca8794675acf5f10c39ad14fa9cd88d0e00e1d60a9b34712dfbb7
+    [internal] after Commit                         orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   d76eb5f0e0cc448779a9e3af08bdf8dc969dcf72db016a3931c911bed03c9286
+    s1        7522661c3664f5589ec8abdde5d78224806e4e8e52bbcfe33488097cf800ba26
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0xffff commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=1
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Sign #2 (SAME counter, after restart)     rc=0x00000084
+RESULT: second use rejected (expected on a correct TPM)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 4: replay across TPM Resume (Startup(STATE)), noDA key
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       7c3159cf081cfab644737001eeefba3e0fc0b3fca8cf279aac9993fdc709b7c5
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       f030dbfb3ab7b28cab8b0239b024d9296324895061b04d7b09393d8712f439eb
+    [internal] after Commit                         orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   df239adebac14ff5e310c333d0543419de20eeda2f1b193eca1de6faa3a2be20
+    s1        6dd1f5559bf648fe7250a64854a27ce421afd261c4705cdeceee603d945b240a
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0xffff commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(STATE)                            rc=0x000001c4
+RESULT: saved state was not accepted (expected on a correct TPM)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 5: commit counter rollback
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key, noDA)            rc=0x00000000
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+  TPM2_Commit #1 (after Shutdown)                rc=0x00000000
+    counter = 0
+    E1.x      5d275efbf4cf65c5133cf4f537a2dafb772ca99997c9bc37710fd996ba0540e2
+    [internal] after Commit #1                      orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  -- power cycle --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=1
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Commit #2 (after restart)                 rc=0x00000000
+    counter = 0
+    E2.x      cc487c2373abddf0da25037152583db3bedb2097c366993a5aba48d59de67a74
+RESULT: commit values differ (expected on a correct TPM)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 6: same as 3 but the key is subject to dictionary-attack protection (noDA clear)
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       5425583fb20ba64dbc27b690ef1e9477711ca28b9d24879c6e71d5f33be271bf
+  TPM2_Hash(msg1)                                rc=0x00000000
+    (TPM_RC_RETRY: dictionary-attack logic wrote orderlyState=0xfffe to NV; resending)
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       958d4008f079086de0e3fe0b21787d213204dae6d392b67c84497abced799d2e
+    [internal] after Commit                         orderlyState=0xfffe commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+    (TPM_RC_RETRY: dictionary-attack logic wrote orderlyState=0xfffe to NV; resending)
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   ab4042c45388fa53d11c786b2945677076b5cc1103c10f0e9dca7fd00ba55811
+    s1        5013ee2f97b4fde70ba5a9b1209e0904a9e33a0ea4d9aac9204e82d3e7a3e833
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0xfffe commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=1
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+    (TPM_RC_RETRY: dictionary-attack logic wrote orderlyState=0xfffe to NV; resending)
+  TPM2_Sign #2 (SAME counter, after restart)     rc=0x00000084
+RESULT: second use rejected (expected on a correct TPM)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 7: replay with a RESTRICTED signing key (attestation-key style) using hash tickets
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       93b4e383851ee1e4e13f220d831a7282c0d84817146e72cdd97a8ed166e0f848
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       575c002905c0c40546a9f37a1ae22b83015a1735a1157e1d938889ea790ef827
+    [internal] after Commit                         orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   3c8d315c45b5a18f5c2cd609ad2289cf85f7b0617b5824cbce4a62466bb16a2a
+    s1        3120614c773c4665abd122cdf97c62b14da9f6f9f1b12f34869650723b421c79
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0xffff commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=1
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Sign #2 (SAME counter, after restart)     rc=0x00000084
+RESULT: second use rejected (expected on a correct TPM)
+exit code 0
+
+process exit code: 0
+-----
+Scenario 8 (related): command audit digest rollback
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_SetCommandCodeAuditStatus(+GetRandom)     rc=0x00000000
+  TPM2_GetRandom #1 (audited)                    rc=0x00000000
+    [internal] audit digest after GetRandom #1     size=48               a6c5db1b334f2143e6a2d7f1e8d194552a08092a32d5a29c32eb462d02df0fc0953a7b4a5e1b1eee81ddc562654d6403
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+  TPM2_GetRandom #2 (audited, after Shutdown)    rc=0x00000000
+    [internal] audit digest after GetRandom #2     size=48               9d0435e120aeffd8966386453bf575511a72277fadf2d0f3b228f51785dc8eb1c04cd9c14995592b20e53d65e3ae92b6
+    [internal] after GetRandom #2                   orderlyState=0x0001 commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] audit digest after power cycle      size=48               a6c5db1b334f2143e6a2d7f1e8d194552a08092a32d5a29c32eb462d02df0fc0953a7b4a5e1b1eee81ddc562654d6403
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=1 resetCount=0
+RESULT: ROLLBACK OBSERVED - the audited command that ran after Shutdown(STATE) is missing from the audit digest
+exit code 1
+
+process exit code: 1
+-----
+Scenario 9 (related): flushed session context returns after a power cycle
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  TPM2_StartAuthSession (A)                      rc=0x00000000
+  TPM2_ContextSave (A)                           rc=0x00000000
+  TPM2_FlushContext (A)                          rc=0x00000000
+  TPM2_ContextLoad (A, flushed) - control        rc=0x000001cb
+  TPM2_StartAuthSession (B)                      rc=0x00000000
+    session B handle = 0x02000000
+  TPM2_ContextSave (B)                           rc=0x00000000
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+  TPM2_FlushContext (B, after Shutdown)          rc=0x00000000
+    [internal] contextArray slot of B = 0
+    [internal] after FlushContext (B)               orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] contextArray slot of B = 0
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=1
+  TPM2_ContextLoad (B, flushed before power cycle) rc=0x000001df
+RESULT: flushed session context stays flushed
+exit code 0
+
+process exit code: 0
+-----
+Scenario 10: same as 6 (key subject to dictionary-attack protection) but authorized by a policy session
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+  policy session, PolicyLocality, PolicyGetDigest rc=0x00000000
+  TPM2_CreatePrimary(ECDAA key)                  rc=0x00000000
+    Q.x       10a54abbeef3f3599ab7f314ac6492405642e749da70720473c150e35745cc85
+  TPM2_Hash(msg1)                                rc=0x00000000
+  TPM2_Commit(P1 = G)                            rc=0x00000000
+    counter = 0
+    E.x       263b4b30961fbe5323ef552ab057354f86090130b7d6b1f8a583f0c4bc74a8b7
+    [internal] after Commit                         orderlyState=0xffff commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Shutdown(STATE)                           rc=0x00000000
+    [internal] after Shutdown(STATE)                orderlyState=0x0001 commitCounter=1 commitArray[0]=0x01 restartCount=0 resetCount=0
+  TPM2_Sign #1 (after Shutdown)                  rc=0x00000000
+    nonceK1   406d2fb8f1fb32b4635409d4b083f098e93637f26104552e40a2417f9e3756ad
+    s1        7d22e231b19c5ca3899856d998ba465ec6dff4a4e82b81006691e9ec20931b98
+    [internal] after Sign #1 (bit consumed in RAM)  orderlyState=0xffff commitCounter=1 commitArray[0]=0x00 restartCount=0 resetCount=0
+  -- power cycle (no further shutdown command) --
+  TPM2_Startup(CLEAR)                            rc=0x00000000
+    [internal] after power cycle + Startup          orderlyState=0xffff commitCounter=0 commitArray[0]=0x00 restartCount=0 resetCount=1
+  TPM2_CreatePrimary(same template)              rc=0x00000000
+  TPM2_Hash(msg2)                                rc=0x00000000
+  TPM2_Sign #2 (SAME counter, after restart)     rc=0x00000084
+RESULT: second use rejected (expected on a correct TPM)
+exit code 0
+
+process exit code: 0
+-----
